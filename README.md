@@ -6,10 +6,11 @@
 
 1. Создайте нового бота в Telegram через @BotFather и скопируйте токен.
 2. `cp .env.example .env`, впишите `TELEGRAM_BOT_TOKEN` и `SESSION_SECRET`.
-3. `npm install`, затем `npm run dev`.
+3. `npm install`, затем `TELEGRAM_POLLING=1 npm run dev`.
 4. Напишите боту `/start`. Он ответит строкой `TELEGRAM_CHAT_ID=...`, добавьте её в `.env` и перезапустите.
 
-Webhook не нужен: сервер сам опрашивает Telegram, поэтому кнопки работают и на localhost.
+Webhook не нужен: сервер сам опрашивает Telegram, поэтому кнопки могут работать и на localhost.
+В dev опрос выключен, чтобы не отбирать нажатия у сайта. Включить: `TELEGRAM_POLLING=1` (только с отдельным ботом или пока сайт не запущен).
 Не запускайте одновременно два экземпляра с одним токеном: Telegram отдаёт нажатия только одному.
 
 ## Coolify

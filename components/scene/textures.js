@@ -107,6 +107,15 @@ export const invisibleInk = (lines) => canvas(1024, 512, (g, w) => {
   g.beginPath(); g.moveTo(180, 410); g.quadraticCurveTo(520, 460, 850, 392); g.stroke();
 });
 
+// Надпись мелом на столе
+export const chalk = (label) => canvas(1024, 512, (g, w, h) => {
+  g.fillStyle = '#f3ecd6';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `800 190px ${FONT}`;
+  g.fillText(label, w / 2, h / 2, w - 40);
+});
+
 export const unknown = () => canvas(800, 600, (g, w, h) => {
   g.fillStyle = '#1b2f29';
   g.fillRect(0, 0, w, h);

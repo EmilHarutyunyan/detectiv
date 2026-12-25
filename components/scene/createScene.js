@@ -16,6 +16,8 @@ const STOPS = [
 
 // Ключ лежит справа за сундуком, бородкой вправо
 const KEY_X = 3.1;
+// Ширина надписи с размерами на столе у проектора
+const SIZE_W = 3.1;
 
 export async function createScene(canvas, first) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -75,6 +77,13 @@ export async function createScene(canvas, first) {
   const projector = P.projector();
   group(projector.group, 1, [0.55, 0, -0.1], -0.22);
 
+  // Размеры мелом на столе, место выбирает placeSize
+  const size = P.add(new THREE.Group(), new THREE.PlaneGeometry(SIZE_W, SIZE_W / 2), new THREE.MeshBasicMaterial({
+    map: tex.chalk(text.scene.size), transparent: true, opacity: 0, depthWrite: false,
+  }), [0, 0.012, 0], [-Math.PI / 2, 0, 0]);
+  size.castShadow = size.receiveShadow = false;
+  group(size.parent, 1, [0, 0, 0], -0.12);
+
   // 3. Рама и снимки
   const frame = P.frame();
   const holder = group(new THREE.Group(), 2, [0, 1.2, -0.5], 0.1);
@@ -131,23 +140,38 @@ export async function createScene(canvas, first) {
   let dirty = true;
   let tl;
 
+  // Где на столе (при данном z) кончается видимая часть: край карточки или экрана
+  function edgeX(stop, w, z, card) {
+    const { at, eye, look } = STOPS[stop];
+    const probe = camera.clone();
+    probe.position.set(at[0] + eye[0], look[1] + (eye[1] - look[1]) * far, eye[2] * far);
+    probe.lookAt(at[0], look[1], look[2]);
+    probe.updateMatrixWorld();
+    const right = w <= 820 ? w - 12 : w - THREE.MathUtils.clamp(w * 0.06, 24, 96) - card - 20;
+    const x = (right / w) * 2 - 1;
+    const edge = new THREE.Plane().setFromCoplanarPoints(
+      probe.position, new THREE.Vector3(x, 1, 0.5).unproject(probe), new THREE.Vector3(x, -1, 0.5).unproject(probe));
+    return new THREE.Ray(new THREE.Vector3(at[0], 0.05, z), new THREE.Vector3(1, 0, 0)).intersectPlane(edge, new THREE.Vector3())?.x;
+  }
+
+  // Надпись лежит сразу справа от проектора. Если её закрыла бы карточка, она переезжает на стол перед ним.
+  function placeSize(w) {
+    const x = -0.53;
+    const z = -2.95;
+    const front = w <= 820 || (edgeX(1, w, z, 576) ?? x) < x + 0.65;
+    // Вытянута в глубину: иначе перспектива сплющит цифры
+    size.parent.scale.set(front ? 0.28 : 0.4, 1, front ? 0.39 : 0.92);
+    size.parent.position.set(front ? -3.2 : x, 0, front ? 0.95 : z);
+  }
+
   // На узких экранах сдвигает ключ левее, чтобы он не ушёл под карточку или за край.
   // На телефоне справа от сундука нет места, поэтому ключ лежит перед ним.
   function placeKey(w) {
     const phone = w <= 820;
     const wish = STOPS[3].at[0] + (phone ? 0.9 : KEY_X);
     key.position.z = phone ? 1.35 : -2.4;
-    const { at, eye, look } = STOPS[3];
-    const probe = camera.clone();
-    probe.position.set(at[0] + eye[0], look[1] + (eye[1] - look[1]) * far, eye[2] * far);
-    probe.lookAt(at[0], look[1], look[2]);
-    probe.updateMatrixWorld();
-    const right = phone ? w - 12 : w - THREE.MathUtils.clamp(w * 0.06, 24, 96) - 464 - 20;
-    const x = (right / w) * 2 - 1;
-    const edge = new THREE.Plane().setFromCoplanarPoints(
-      probe.position, new THREE.Vector3(x, 1, 0.5).unproject(probe), new THREE.Vector3(x, -1, 0.5).unproject(probe));
-    const tip = new THREE.Ray(new THREE.Vector3(at[0], 0.05, key.position.z), new THREE.Vector3(1, 0, 0)).intersectPlane(edge, new THREE.Vector3());
-    key.position.x = tip ? Math.min(wish, tip.x - 0.8) : wish;
+    const tip = edgeX(3, w, key.position.z, 464);
+    key.position.x = tip === undefined ? wish : Math.min(wish, tip - 0.8);
   }
 
   function resize() {
@@ -162,6 +186,7 @@ export async function createScene(canvas, first) {
     scene.fog.far = 22 * far;
     camera.updateProjectionMatrix();
     placeKey(w);
+    placeSize(w);
     dirty = true;
   }
 
@@ -177,7 +202,11 @@ export async function createScene(canvas, first) {
     const [ex, ey, ez] = s.eye;
     const end = { ...to, ex, ey, ez };
     tl?.kill();
-    if (calm || cam.y === 0) { Object.assign(cam, end, { y: 1 }); dirty = true; return; }
+    // Надпись видна только у проектора, с соседних страниц её не подсмотреть
+    const jump = calm || cam.y === 0;
+    const here = i === 1;
+    gsap.to(size.material, { opacity: here ? 0.85 : 0, duration: jump ? 0 : 0.6, delay: here && !jump ? 1.8 : 0, overwrite: true, onComplete() { dirty = true; } });
+    if (jump) { Object.assign(cam, end, { y: 1 }); dirty = true; return; }
     tl = gsap.timeline({ defaults: { duration: 2.8, ease: 'power2.inOut' } })
       .to(cam, { ...to, ex, ez }, 0)
       .to(cam, { ey: ey + 1.4, duration: 1.4, ease: 'sine.out' }, 0)
